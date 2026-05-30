@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/*
+  DeckCraft 设计 token —— 沉静、专业、内容优先、有编辑感。
+  Tailwind v4 采用 CSS 变量主题:在 @theme 中定义的 --color-* / --font-*
+  会自动生成对应工具类(如 bg-ink、text-accent、bg-surface、font-serif)。
+*/
+@theme {
+  /* 颜色:墨色主文字、浅灰表面、克制使用的强调色 */
+  --color-ink: #0b1220;
+  --color-surface: #f8fafc;
+  --color-accent: #4f46e5;
+  --color-accent-strong: #4338ca;
+
+  /* 字体:正文 Inter、大标题用克制的衬线 Fraunces 增加编辑感 */
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  --font-serif:
+    var(--font-fraunces), ui-serif, Georgia, "Times New Roman", serif;
+}
+
+::selection {
+  background-color: color-mix(in oklab, var(--color-accent) 16%, white);
+}
