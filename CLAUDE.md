@@ -110,7 +110,7 @@ src/
 ## 构建路线图(Phase 1 → 7)
 
 - **Phase 1 · 骨架**:用 create-next-app 脚手架;建好所有路由的占位页与基础布局/导航;API 路由建占位(返回 501);写好 `src/types/deck.ts`、`.env.example`、设计 token;git init + 首次提交。验收:`npm run dev` 能起,所有路由可访问;build/类型检查/lint 通过。(无需任何密钥)✅ 已完成
-- **Phase 2 · 生成核心 + 预览**:实现 `src/lib/llm.ts` 的 `generateDeck` 与 `/api/generate`;`/app/new` 粘贴文本即可生成;实现按 layout 渲染的幻灯片组件,在 `/app/deck/[id]` 预览(本阶段先不做持久化,deck 暂存于客户端状态/URL state)。验收:粘贴一段文字 → 产出结构合理、分页清晰的 deck 预览。(需 `ANTHROPIC_API_KEY`)
+- **Phase 2 · 生成核心 + 预览**:实现 `src/lib/llm.ts` 的 `generateDeck` 与 `/api/generate`;`/app/new` 粘贴文本即可生成;实现按 layout 渲染的幻灯片组件,在 `/app/deck/[id]` 预览(本阶段先不做持久化,deck 暂存于客户端状态/URL state)。验收:粘贴一段文字 → 产出结构合理、分页清晰的 deck 预览。(需 `ANTHROPIC_API_KEY`)✅ 已完成(渲染/错误路径已验证;待用真实 key 跑一次成功生成做最终验收)
 - **Phase 3 · 行内编辑**:支持改标题/正文/要点、增删页、重排页,编辑实时同步回 deck JSON。验收:可手动微调每页并实时反映。
 - **Phase 4 · 认证 + 持久化**:接入 Supabase Auth(`@supabase/ssr`)与上面三张表;登录后可保存/读取 decks;接线免费版月度额度(`monthly_quota_used`),超限拦截并引导升级。(需 Supabase)
 - **Phase 5 · 导出**:用 `pptxgenjs` 由 deck JSON 生成可编辑 .pptx(`/api/export/pptx`);提供「打印视图 → PDF」;免费版导出加水印 + 角标「Made with DeckCraft」。
@@ -138,3 +138,13 @@ src/
 - **占位现状**:5 个页面(`/`、`/app`、`/app/new`、`/app/deck/[id]`、`/pricing`)已套用设计基调;3 个 API 路由(`/api/generate`、`/api/export/pptx`、`/api/stripe/webhook`)返回 501。
 - **UI 文案语言**:产品界面默认英文(面向英语顾问群体);与用户的对话用中文。
 - **`.env.example`** 只含键名;真实值放 `.env.local`(已被 `.gitignore` 忽略)。
+
+## 实现备注(Phase 2)
+
+- **LLM 隔离**:`src/lib/llm.ts` 是唯一调用 Anthropic 的地方,导出 `generateDeck(input)` 与 `DeckGenerationError`。
+  - 模型:`process.env.ANTHROPIC_MODEL` 默认 `claude-sonnet-4-6`(已在官方文档确认为当前有效模型 id)。
+  - 严格 JSON:system prompt 要求只输出符合 Deck schema 的 JSON;解析前清洗(去代码围栏、截取 `{...}`),失败重试一次,再失败抛 `DeckGenerationError`;`coerceDeck` 规整字段、补 slide id、校验枚举。
+- **`/api/generate`**:`runtime = "nodejs"`、`maxDuration = 60`;校验入参(content 太短 → 400),按错误 code 映射状态码(缺 key → 503,模型错 → 502),返回 `{ deck }`。额度校验留待 Phase 4。
+- **生成流程(无持久化)**:`/app/new` 用客户端组件 `NewDeckForm` 提交 → 拿到 deck → `src/lib/deckStore.ts` 存入 `sessionStorage`(key `deckcraft:deck:<uuid>`)→ 跳转 `/app/deck/[id]`。
+- **预览**:`/app/deck/[id]` 服务端取 `id` → 客户端 `DeckPreview`(用 `useSyncExternalStore` 读 sessionStorage,避免 effect 内 setState 的 lint)→ `src/components/slides/SlideRenderer.tsx` 按 6 种 layout 渲染,含 3 套 theme 雏形(executive/minimal/corporate)。导出按钮暂为禁用占位(Phase 5)。
+- **关键依赖**:`@anthropic-ai/sdk`。

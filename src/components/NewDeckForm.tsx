@@ -1,0 +1,132 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import type { Deck } from "@/types/deck";
+import { storeDeck } from "@/lib/deckStore";
+
+const deckTypes = [
+  "Strategy recommendation",
+  "Market or industry overview",
+  "Project kickoff",
+  "Findings and analysis",
+  "Client proposal",
+];
+
+const tones = [
+  "Executive — concise and high level",
+  "Detailed — thorough and analytical",
+  "Persuasive — building a case",
+];
+
+export function NewDeckForm() {
+  const router = useRouter();
+  const [content, setContent] = useState("");
+  const [deckType, setDeckType] = useState(deckTypes[0]);
+  const [tone, setTone] = useState(tones[0]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (content.trim().length < 20) {
+      setError("Please paste a bit more content to work from.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, deckType, tone }),
+      });
+      const data: { deck?: Deck; error?: string } = await res.json();
+      if (!res.ok || !data.deck) {
+        setError(data.error ?? "Generation failed. Please try again.");
+        return;
+      }
+      const id = storeDeck(data.deck);
+      router.push(`/app/deck/${id}`);
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-10 space-y-6">
+      <div>
+        <label htmlFor="source" className="block text-sm font-medium text-ink">
+          Source content
+        </label>
+        <textarea
+          id="source"
+          name="source"
+          rows={10}
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
+          placeholder="Paste a report, document or your notes here..."
+          className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-4 text-ink shadow-sm outline-none placeholder:text-slate-400 focus:border-accent focus:ring-2 focus:ring-accent/20"
+        />
+      </div>
+
+      <div className="grid gap-6 sm:grid-cols-2">
+        <div>
+          <label htmlFor="type" className="block text-sm font-medium text-ink">
+            Deck type
+          </label>
+          <select
+            id="type"
+            name="type"
+            value={deckType}
+            onChange={(event) => setDeckType(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-ink shadow-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+          >
+            {deckTypes.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="tone" className="block text-sm font-medium text-ink">
+            Audience and tone
+          </label>
+          <select
+            id="tone"
+            name="tone"
+            value={tone}
+            onChange={(event) => setTone(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-ink shadow-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+          >
+            {tones.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {error && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-xl bg-accent px-6 py-3 font-medium text-white shadow-sm transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading ? "Generating…" : "Generate deck"}
+        </button>
+        <span className="text-sm text-slate-500">
+          {loading
+            ? "This usually takes 10 to 30 seconds."
+            : "Your content stays private to your account."}
+        </span>
+      </div>
+    </form>
+  );
+}
