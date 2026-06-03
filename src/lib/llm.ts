@@ -1,5 +1,23 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ProxyAgent, setGlobalDispatcher } from "undici";
 import type { Deck, DeckTheme, Slide, SlideLayout } from "@/types/deck";
+
+// 适配代理 / GFW 环境:Node 的全局 fetch(Anthropic SDK 底层)默认不读取 HTTPS_PROXY,
+// 因此当检测到代理变量时,显式设置全局 dispatcher 让请求经代理出网。只配置一次;
+// 未设代理(如 Vercel)时为 no-op。
+let proxyConfigured = false;
+function ensureProxyDispatcher(): void {
+  if (proxyConfigured) return;
+  proxyConfigured = true;
+  const proxyUrl =
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy;
+  if (proxyUrl) {
+    setGlobalDispatcher(new ProxyAgent(proxyUrl));
+  }
+}
 
 // 唯一允许出现 LLM 调用的地方(护栏)。对外只暴露 generateDeck。
 // 切换提供方 / 模型只需改这里。
@@ -70,6 +88,7 @@ Rules:
 - Write in the requested tone. Stay grounded in the source material; do not invent facts or figures.
 - Add brief "notes" describing what the presenter should say on each slide.
 - Pick the "theme" that best fits the tone (default "executive").
+- LANGUAGE: Write ALL human-readable content — title, subtitle, bullets, columnLeft, columnRight, body, notes — in Simplified Chinese (简体中文), regardless of the language of the source material. Keep every JSON key, every "layout" value, every "theme" value, and every "id" value exactly as the English identifiers defined above; do NOT translate those.
 
 Output ONLY the JSON object.`;
 
@@ -184,6 +203,7 @@ export async function generateDeck(input: GenerateDeckInput): Promise<Deck> {
     );
   }
 
+  ensureProxyDispatcher();
   const client = new Anthropic({ apiKey });
   const model = process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL;
   const userPrompt = buildUserPrompt({ ...input, content });
