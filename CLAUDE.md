@@ -111,7 +111,7 @@ src/
 
 - **Phase 1 · 骨架**:用 create-next-app 脚手架;建好所有路由的占位页与基础布局/导航;API 路由建占位(返回 501);写好 `src/types/deck.ts`、`.env.example`、设计 token;git init + 首次提交。验收:`npm run dev` 能起,所有路由可访问;build/类型检查/lint 通过。(无需任何密钥)✅ 已完成
 - **Phase 2 · 生成核心 + 预览**:实现 `src/lib/llm.ts` 的 `generateDeck` 与 `/api/generate`;`/app/new` 粘贴文本即可生成;实现按 layout 渲染的幻灯片组件,在 `/app/deck/[id]` 预览(本阶段先不做持久化,deck 暂存于客户端状态/URL state)。验收:粘贴一段文字 → 产出结构合理、分页清晰的 deck 预览。(需 `ANTHROPIC_API_KEY`)✅ 已完成(渲染/错误路径已验证;待用真实 key 跑一次成功生成做最终验收)
-- **Phase 3 · 行内编辑**:支持改标题/正文/要点、增删页、重排页,编辑实时同步回 deck JSON。验收:可手动微调每页并实时反映。
+- **Phase 3 · 行内编辑**:支持改标题/正文/要点、增删页、重排页,编辑实时同步回 deck JSON。验收:可手动微调每页并实时反映。✅ 已完成
 - **Phase 4 · 认证 + 持久化**:接入 Supabase Auth(`@supabase/ssr`)与上面三张表;登录后可保存/读取 decks;接线免费版月度额度(`monthly_quota_used`),超限拦截并引导升级。(需 Supabase)
 - **Phase 5 · 导出**:用 `pptxgenjs` 由 deck JSON 生成可编辑 .pptx(`/api/export/pptx`);提供「打印视图 → PDF」;免费版导出加水印 + 角标「Made with DeckCraft」。
 - **Phase 6 · 支付**:接入 Stripe 订阅与 `/api/stripe/webhook`,升级后解除额度限制、去水印。(需 Stripe)
@@ -148,3 +148,15 @@ src/
 - **生成流程(无持久化)**:`/app/new` 用客户端组件 `NewDeckForm` 提交 → 拿到 deck → `src/lib/deckStore.ts` 存入 `sessionStorage`(key `deckcraft:deck:<uuid>`)→ 跳转 `/app/deck/[id]`。
 - **预览**:`/app/deck/[id]` 服务端取 `id` → 客户端 `DeckPreview`(用 `useSyncExternalStore` 读 sessionStorage,避免 effect 内 setState 的 lint)→ `src/components/slides/SlideRenderer.tsx` 按 6 种 layout 渲染,含 3 套 theme 雏形(executive/minimal/corporate)。导出按钮暂为禁用占位(Phase 5)。
 - **关键依赖**:`@anthropic-ai/sdk`。
+
+## 实现备注(Phase 3)
+
+行内编辑工作台,围绕「一份 deck JSON 驱动预览 / 编辑 / 导出」的唯一契约展开。
+
+- **加载器 / 编辑器分离**:`DeckPreview` 退化为加载器(`useSyncExternalStore` 处理服务端快照与缺失态),命中后挂载 `DeckEditor`(`key={id}`,切换 deck 时重置状态)。`DeckEditor` 用 `useState(initialDeck)` 持有唯一可变副本,所有改动经 `apply()` → `setDeck` + `updateDeck` 同步。
+- **store 升级为外部 store**:`src/lib/deckStore.ts` 增加内存快照缓存,导出 `getDeckSnapshot(id)`(稳定引用,满足 `useSyncExternalStore`)与 `updateDeck(id, deck)`(回写内存 + sessionStorage,刷新 / 重进该页都拿到最新)。
+- **纯函数集中**:`src/lib/deckMutations.ts` 放不可变更新(`updateSlideAt` / `changeLayoutAt` / `moveSlide` / `insertSlideAfter` / `duplicateSlideAt` / `removeSlideAt` / `createSlide`),组件只编排不写逻辑。切换布局保留旧字段(切回不丢内容);删除保留至少一页。
+- **编辑态渲染**:`src/components/slides/SlideEditor.tsx` 按 6 种 layout 渲染可编辑字段,排版对齐 `SlideRenderer`;复用其导出的 `THEME_STYLES` 避免主题样式漂移。基础控件在 `src/components/editor/fields.tsx`:`AutoGrowTextarea`(CSS grid 镜像层自动撑高,无 ref/effect,SSR 安全、无光标跳动)、`EditableList`(要点逐条增删改)。
+- **交互**:每页工具栏 = 布局下拉 + 上移/下移(端点禁用)+ 复制 + 新增 + 删除(两步确认,无 undo 防误删);顶部可编辑 deck 标题、主题切换、Edit↔Preview 切换(Preview 用 `SlideRenderer` 看导出真值)、页尾「+ Add slide」。导出按钮仍为禁用占位(Phase 5)。
+- **验证**:`npm run build` / `tsc` / `eslint` 全过;浏览器实测增删改重排 + 主题/布局切换 + 模式切换,均实时回写 sessionStorage,零控制台报错。
+- **UI 文案**:编辑器界面沿用现有英文(与 Nav / 表单一致);deck 内容语言仍由 `llm.ts` 锁定为简体中文(产品取舍,见 Phase 2)。

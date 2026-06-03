@@ -13,7 +13,8 @@ interface ThemeStyle {
   rule: boolean;
 }
 
-const THEME_STYLES: Record<Theme, ThemeStyle> = {
+// 同时供编辑态(SlideEditor)复用,避免两套渲染的主题样式漂移。
+export const THEME_STYLES: Record<Theme, ThemeStyle> = {
   executive: {
     frame: "border-slate-200 bg-white",
     marker: "bg-accent",
