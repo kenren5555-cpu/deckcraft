@@ -112,7 +112,7 @@ src/
 - **Phase 1 · 骨架**:用 create-next-app 脚手架;建好所有路由的占位页与基础布局/导航;API 路由建占位(返回 501);写好 `src/types/deck.ts`、`.env.example`、设计 token;git init + 首次提交。验收:`npm run dev` 能起,所有路由可访问;build/类型检查/lint 通过。(无需任何密钥)✅ 已完成
 - **Phase 2 · 生成核心 + 预览**:实现 `src/lib/llm.ts` 的 `generateDeck` 与 `/api/generate`;`/app/new` 粘贴文本即可生成;实现按 layout 渲染的幻灯片组件,在 `/app/deck/[id]` 预览(本阶段先不做持久化,deck 暂存于客户端状态/URL state)。验收:粘贴一段文字 → 产出结构合理、分页清晰的 deck 预览。(需 `ANTHROPIC_API_KEY`)✅ 已完成(渲染/错误路径已验证;待用真实 key 跑一次成功生成做最终验收)
 - **Phase 3 · 行内编辑**:支持改标题/正文/要点、增删页、重排页,编辑实时同步回 deck JSON。验收:可手动微调每页并实时反映。✅ 已完成
-- **Phase 4 · 认证 + 持久化**:接入 Supabase Auth(`@supabase/ssr`)与上面三张表;登录后可保存/读取 decks;接线免费版月度额度(`monthly_quota_used`),超限拦截并引导升级。(需 Supabase)
+- **Phase 4 · 认证 + 持久化**:接入 Supabase Auth(`@supabase/ssr`)与上面三张表;登录后可保存/读取 decks;接线免费版月度额度(`monthly_quota_used`),超限拦截并引导升级。(需 Supabase)✅ 代码完成(待在 Supabase 运行 `supabase/schema.sql` 建表 + 关闭邮箱确认后做 e2e 验收)
 - **Phase 5 · 导出**:用 `pptxgenjs` 由 deck JSON 生成可编辑 .pptx(`/api/export/pptx`);提供「打印视图 → PDF」;免费版导出加水印 + 角标「Made with DeckCraft」。
 - **Phase 6 · 支付**:接入 Stripe 订阅与 `/api/stripe/webhook`,升级后解除额度限制、去水印。(需 Stripe)
 - **Phase 7 · 品牌 + 主题 + docx + 打磨 + SEO**:`brand_settings`(logo/配色)、2–3 套视觉主题、用 `mammoth` 支持 .docx 上传抽文本、完善 SEO 落地页、错误态与加载态、移动端适配(可选 PWA)。
@@ -160,3 +160,16 @@ src/
 - **交互**:每页工具栏 = 布局下拉 + 上移/下移(端点禁用)+ 复制 + 新增 + 删除(两步确认,无 undo 防误删);顶部可编辑 deck 标题、主题切换、Edit↔Preview 切换(Preview 用 `SlideRenderer` 看导出真值)、页尾「+ Add slide」。导出按钮仍为禁用占位(Phase 5)。
 - **验证**:`npm run build` / `tsc` / `eslint` 全过;浏览器实测增删改重排 + 主题/布局切换 + 模式切换,均实时回写 sessionStorage,零控制台报错。
 - **UI 文案**:编辑器界面沿用现有英文(与 Nav / 表单一致);deck 内容语言仍由 `llm.ts` 锁定为简体中文(产品取舍,见 Phase 2)。
+
+## 实现备注(Phase 4)
+
+认证 + 持久化接入 Supabase;deck 从 sessionStorage 迁移到数据库(取代并删除了 Phase 3 的 `deckStore` / `DeckPreview`)。
+
+- **Next 16 约定**:中间件文件已更名为 `proxy` —— 守卫在 `src/proxy.ts`(导出 `proxy`,而非 `middleware`),逻辑在 `src/lib/supabase/middleware.ts` 的 `updateSession`(刷新会话 + 未登录访问 `/app` → `/login`)。
+- **Supabase 客户端**:`src/lib/supabase/server.ts`(`createServerClient` + cookies,受 RLS、按登录身份)、`admin.ts`(secret key,绕过 RLS,仅服务端权威操作如配额)。用新版 API 密钥:`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY`(`.env.example` 已同步)。
+- **数据库**:`supabase/schema.sql`(幂等,SQL Editor 跑一次)。三张表 `users` / `decks` / `brand_settings` + RLS(仅本人可见可改)+ 注册触发器(`auth.users` insert → 建 `public.users` profile)+ `decks.updated_at` 触发器。`users` 客户端只读;plan / 配额只由 secret key 维护,前端无法篡改。
+- **认证**:`/login`(邮箱 + 密码,登录 / 注册切换),Server Actions 在 `src/app/login/actions.ts`(`authenticate` / `signOut`,含防开放重定向)。MVP 需在 Supabase 关闭「Confirm email」,注册才会即时建立会话。
+- **持久化**:`/api/generate` 现需登录 + 校验配额 + 生成 + 存 `decks` + 扣额度,返回 `{ id }`;`/app/deck/[id]` 服务端按 id 读库(RLS,非本人 → notFound)→ `DeckWorkspace`(去抖自动保存到 `PATCH /api/decks/[id]`)→ `DeckEditor`(改为持久化无关,只调 `onPersist` + 显示保存状态)。`/app` 列出本人 decks + 账户 / 配额 + 登出。
+- **配额**:`src/lib/quota.ts`,免费版 `FREE_MONTHLY_QUOTA = 5`/自然月(跨月自动重置);超限 → `/api/generate` 返 402 `quota_exceeded`,前端提示并引导 `/pricing`。
+- **验证**:`build` / `tsc` / `eslint` 全过;运行时已验证登录页渲染 + 未登录守卫重定向,零报错。注册→生成→存库→配额的 e2e 待数据库建表后验收。
+- **已知良性警告**:`@supabase/ssr` 在 Edge(proxy)里引用 `process.version`,Next 给出 Edge Runtime 提示;官方范式如此,生产可正常运行。

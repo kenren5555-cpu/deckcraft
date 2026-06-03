@@ -1,17 +1,29 @@
 import type { Metadata } from "next";
-import { DeckPreview } from "@/components/DeckPreview";
+import { notFound } from "next/navigation";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { DeckWorkspace } from "@/components/DeckWorkspace";
+import type { Deck } from "@/types/deck";
 
 export const metadata: Metadata = {
-  title: "Deck preview",
+  title: "Deck",
 };
 
-// 动态路由:Next.js 16 中 params 是 Promise,必须 await。
-// 取出 id 后交给客户端组件 DeckPreview(从 sessionStorage 读取本会话生成的 deck)。
+// 从数据库按 id 读取 deck(RLS 保证仅本人可见;非本人 / 不存在 → notFound)。
+// Next 16:params 是 Promise,必须 await。
 export default async function DeckPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <DeckPreview id={id} />;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("decks")
+    .select("id, deck_json")
+    .eq("id", id)
+    .single();
+
+  if (error || !data) notFound();
+
+  return <DeckWorkspace id={data.id} initialDeck={data.deck_json as Deck} />;
 }

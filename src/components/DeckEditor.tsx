@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Deck, DeckTheme, Slide, SlideLayout } from "@/types/deck";
-import { updateDeck } from "@/lib/deckStore";
 import {
   changeLayoutAt,
   createSlide,
@@ -21,6 +20,15 @@ import { AutoGrowTextarea } from "@/components/editor/fields";
 // sessionStorage(updateDeck)并即时反映在预览里。编辑态用 SlideEditor,
 // 「Preview」用 SlideRenderer 看导出真值。整份 Deck JSON 始终是唯一契约。
 
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+const SAVE_LABEL: Record<SaveStatus, string> = {
+  idle: "",
+  saving: "Saving…",
+  saved: "Saved",
+  error: "Save failed",
+};
+
 const LAYOUT_OPTIONS: { value: SlideLayout; label: string }[] = [
   { value: "title", label: "Title" },
   { value: "section", label: "Section" },
@@ -34,7 +42,15 @@ const THEME_OPTIONS: DeckTheme[] = ["executive", "minimal", "corporate"];
 
 type Mode = "edit" | "preview";
 
-export function DeckEditor({ id, initialDeck }: { id: string; initialDeck: Deck }) {
+export function DeckEditor({
+  initialDeck,
+  onPersist,
+  saveStatus = "idle",
+}: {
+  initialDeck: Deck;
+  onPersist: (deck: Deck) => void;
+  saveStatus?: SaveStatus;
+}) {
   const [deck, setDeck] = useState<Deck>(initialDeck);
   const [mode, setMode] = useState<Mode>("edit");
   // 删除需二次确认(无 undo,避免误删整页内容)。
@@ -42,7 +58,7 @@ export function DeckEditor({ id, initialDeck }: { id: string; initialDeck: Deck 
 
   function apply(next: Deck) {
     setDeck(next);
-    updateDeck(id, next);
+    onPersist(next);
     if (pendingDelete) setPendingDelete(null);
   }
 
@@ -81,6 +97,14 @@ export function DeckEditor({ id, initialDeck }: { id: string; initialDeck: Deck 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {SAVE_LABEL[saveStatus] && (
+            <span
+              role="status"
+              className={`mr-1 text-xs ${saveStatus === "error" ? "text-red-600" : "text-slate-400"}`}
+            >
+              {SAVE_LABEL[saveStatus]}
+            </span>
+          )}
           <label className="sr-only" htmlFor="deck-theme">
             Theme
           </label>
@@ -212,7 +236,7 @@ export function DeckEditor({ id, initialDeck }: { id: string; initialDeck: Deck 
       )}
 
       <p className="mt-10 text-center text-xs text-slate-400">
-        Edits stay in this browser session. Accounts &amp; permanent storage arrive in a later phase.
+        Changes are saved automatically to your DeckCraft account.
       </p>
 
       <div className="mt-6">

@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Deck } from "@/types/deck";
-import { storeDeck } from "@/lib/deckStore";
 
 const deckTypes = [
   "Strategy recommendation",
@@ -26,10 +25,12 @@ export function NewDeckForm() {
   const [tone, setTone] = useState(tones[0]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showUpgrade, setShowUpgrade] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setShowUpgrade(false);
     if (content.trim().length < 20) {
       setError("Please paste a bit more content to work from.");
       return;
@@ -41,13 +42,26 @@ export function NewDeckForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content, deckType, tone }),
       });
-      const data: { deck?: Deck; error?: string } = await res.json();
-      if (!res.ok || !data.deck) {
+
+      // 未登录:中间件通常已拦截,这里兜底引导到登录页。
+      if (res.status === 401) {
+        router.push("/login?redirect=/app/new");
+        return;
+      }
+
+      const data: { id?: string; error?: string; code?: string } = await res.json();
+
+      // 额度用尽:提示并引导升级。
+      if (res.status === 402 || data.code === "quota_exceeded") {
+        setError(data.error ?? "You've reached your free monthly limit.");
+        setShowUpgrade(true);
+        return;
+      }
+      if (!res.ok || !data.id) {
         setError(data.error ?? "Generation failed. Please try again.");
         return;
       }
-      const id = storeDeck(data.deck);
-      router.push(`/app/deck/${id}`);
+      router.push(`/app/deck/${data.id}`);
     } catch {
       setError("Could not reach the server. Please try again.");
     } finally {
@@ -110,6 +124,14 @@ export function NewDeckForm() {
       {error && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
+          {showUpgrade && (
+            <Link
+              href="/pricing"
+              className="ml-2 font-medium text-accent underline hover:text-accent-strong"
+            >
+              View plans →
+            </Link>
+          )}
         </p>
       )}
 

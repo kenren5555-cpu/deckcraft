@@ -3,6 +3,7 @@ import Link from "next/link";
 const links = [
   { href: "/app", label: "Workspace" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/login", label: "Sign in" },
 ];
 
 export function Nav() {
