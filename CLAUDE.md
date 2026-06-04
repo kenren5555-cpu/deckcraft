@@ -199,3 +199,32 @@ src/
 - **验证**:`build` / `tsc` / `eslint` 全过;dev 下实测 `/pricing`(未登录)渲染正确、Pro 卡挂载客户端按钮、点「Upgrade」→ 跳 `/login?redirect=/pricing`,零控制台报错。真正的支付 e2e(test 卡 → webhook → `plan=paid` → 去水印 / 解额度 → Portal 取消)需配置 Stripe 后联调。
 - **Stripe 配置(联调步骤,缺密钥时照此做)**:① Stripe 后台建 Product + 月度 Price,把 `price_xxx` 填进 `.env.local` 的 `STRIPE_PRICE_ID`;② 填 `STRIPE_SECRET_KEY`(test 模式 `sk_test_...`);③ 本地 `stripe listen --forward-to localhost:3000/api/stripe/webhook` 拿 `whsec_...` 填 `STRIPE_WEBHOOK_SECRET`(线上则在后台建 webhook 端点指向 `/api/stripe/webhook`,监听 `checkout.session.completed`、`customer.subscription.*`);④ 在 Supabase 重跑一次更新后的 `schema.sql` 建好计费列。
 - **关键依赖**:`stripe`。
+
+## 实现备注(Phase 7)
+
+品牌 + 主题 + docx + 打磨 + SEO —— 在 Phase 6 基础上打磨产品质感与完备性。
+
+- **品牌设置**(Phase 7 前已实现):`BrandForm` + `/api/brand`(PUT,受 RLS) + `brandCssVars` 覆盖 `--color-accent`;品牌色/Logo/业务名已贯通预览、打印 PDF、.pptx 导出三路径。UI 在 `/app/brand`。
+
+- **视觉主题**(Phase 7 前已实现):3 套主题(executive/minimal/corporate)在 `SlideRenderer.tsx`(预览)与 `pptx.ts`(导出)两端对齐;编辑器中可随时切换,主题切换保留编辑内容。
+
+- **docx 上传**(Phase 7 前已实现):`NewDeckForm` 内置「Upload .docx」按钮 → `/api/extract`(mammoth 抽纯文本,最大 10 MB)→ 回填到输入框供用户复核后生成。文件不落盘。
+
+- **SEO 落地页**:
+  - `layout.tsx`:添加 `keywords`、`openGraph`(OG 全字段)、`twitter:card`、`robots`、`icons` 等 metadata;PWA `manifest.json` 链接。
+  - `app/page.tsx`:完整重写。新增 Features 六宫格、目标受众四象限、FAQ 六问、底部 CTA、JSON-LD 结构化数据(SoftwareApplication)。保留原 Hero + How it works 三步骤。
+  - `public/favicon.svg`:D+C 字母组合图标(墨色底 + 蓝紫色强调)。
+  - `public/manifest.json`:PWA 清单(theme_color=#4f46e5,name/short_name/description 齐全)。
+
+- **错误态与加载态**(新增 `loading.tsx` × 2 + `error.tsx` + `not-found.tsx`):
+  - `/app/loading.tsx`:Workspace 骨架屏(标题占位 + 账户条 + 6 张 deck 卡片)。
+  - `/app/deck/[id]/loading.tsx`:编辑器骨架屏(标题 + 5 张宽高比幻灯片)。
+  - `/app/error.tsx`:客户端错误边界(`"use client"`),支持 `reset()` 重试 + 回退到 Workspace 的链接;console.error 记录。
+  - `/not-found.tsx`:自定义 404 页(大号 404 + Home / Workspace 双入口)。
+
+- **移动端适配**:
+  - `Nav.tsx` 重写为 `"use client"` 组件:sm 以上保持原桌面横向导航;sm 以下显示 hamburger(X 关闭图标),下拉菜单覆盖全宽,`New deck` 为全宽强调按钮。菜单开关后自动关闭(点击链接时)。
+  - `DeckEditor.tsx` SlideToolbar 操作按钮 `flex-wrap` → 小屏自动折行。
+  - 落地页/Workspace/Editor 均使用 `flex-wrap` + `max-w-*` 响应式布局,小屏自然收缩。
+
+- **验证**:`build` / `tsc` / `eslint`(2026-06-04)。

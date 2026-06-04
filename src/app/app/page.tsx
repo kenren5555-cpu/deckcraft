@@ -52,12 +52,20 @@ export default async function WorkspacePage({
             Your decks live here. Start a new one or pick up where you left off.
           </p>
         </div>
-        <Link
-          href="/app/new"
-          className="rounded-xl bg-accent px-5 py-2.5 font-medium text-white transition-colors hover:bg-accent-strong"
-        >
-          New deck
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/app/brand"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-medium text-ink transition-colors hover:bg-surface"
+          >
+            Brand kit
+          </Link>
+          <Link
+            href="/app/new"
+            className="rounded-xl bg-accent px-5 py-2.5 font-medium text-white transition-colors hover:bg-accent-strong"
+          >
+            New deck
+          </Link>
+        </div>
       </div>
 
       {checkout === "success" && (

@@ -7,7 +7,15 @@ import { DeckEditor, type SaveStatus } from "@/components/DeckEditor";
 // 把 DB 加载到的 deck 交给 DeckEditor 编辑,并以去抖方式自动保存回数据库。
 // DeckEditor 自身与持久化无关(只调 onPersist),保持纯编辑组件。
 // 导出 / 打印前会先 flush(取消去抖、立即保存),保证「库里那份 = 你看到的那份」。
-export function DeckWorkspace({ id, initialDeck }: { id: string; initialDeck: Deck }) {
+export function DeckWorkspace({
+  id,
+  initialDeck,
+  brandVars,
+}: {
+  id: string;
+  initialDeck: Deck;
+  brandVars?: Record<string, string>;
+}) {
   const [status, setStatus] = useState<SaveStatus>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<Deck>(initialDeck);
@@ -58,6 +66,7 @@ export function DeckWorkspace({ id, initialDeck }: { id: string; initialDeck: De
       onPersist={persist}
       onBeforeExport={flush}
       saveStatus={status}
+      brandVars={brandVars}
     />
   );
 }

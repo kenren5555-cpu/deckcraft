@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -24,8 +24,40 @@ export function NewDeckForm() {
   const [deckType, setDeckType] = useState(deckTypes[0]);
   const [tone, setTone] = useState(tones[0]);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
+
+  // 上传 .docx → 服务端 mammoth 抽文本 → 回填到输入框(用户可复核 / 编辑后再生成)。
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // 允许重复选择同一文件
+    if (!file) return;
+    setError(null);
+    setShowUpgrade(false);
+    setUploading(true);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const res = await fetch("/api/extract", { method: "POST", body: data });
+      if (res.status === 401) {
+        router.push("/login?redirect=/app/new");
+        return;
+      }
+      const body: { text?: string; error?: string } = await res
+        .json()
+        .catch(() => ({}));
+      if (!res.ok || !body.text) {
+        setError(body.error ?? "Could not read that document.");
+        return;
+      }
+      setContent(body.text);
+    } catch {
+      setError("Could not upload the file. Please try again.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,9 +104,25 @@ export function NewDeckForm() {
   return (
     <form onSubmit={handleSubmit} className="mt-10 space-y-6">
       <div>
-        <label htmlFor="source" className="block text-sm font-medium text-ink">
-          Source content
-        </label>
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="source" className="block text-sm font-medium text-ink">
+            Source content
+          </label>
+          <label
+            className={`cursor-pointer text-sm font-medium text-accent transition-colors hover:text-accent-strong ${
+              uploading || loading ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
+            {uploading ? "Reading…" : "Upload .docx"}
+            <input
+              type="file"
+              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="sr-only"
+              onChange={handleFile}
+              disabled={uploading || loading}
+            />
+          </label>
+        </div>
         <textarea
           id="source"
           name="source"
@@ -84,6 +132,10 @@ export function NewDeckForm() {
           placeholder="Paste a report, document or your notes here..."
           className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-4 text-ink shadow-sm outline-none placeholder:text-slate-400 focus:border-accent focus:ring-2 focus:ring-accent/20"
         />
+        <p className="mt-1.5 text-xs text-slate-400">
+          Paste text above, or upload a Word .docx and we&rsquo;ll pull the text
+          in for you.
+        </p>
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Deck, DeckTheme, Slide, SlideLayout } from "@/types/deck";
@@ -55,12 +55,14 @@ export function DeckEditor({
   onPersist,
   onBeforeExport,
   saveStatus = "idle",
+  brandVars,
 }: {
   initialDeck: Deck;
   deckId: string;
   onPersist: (deck: Deck) => void;
   onBeforeExport?: () => Promise<void>;
   saveStatus?: SaveStatus;
+  brandVars?: Record<string, string>;
 }) {
   const router = useRouter();
   const [deck, setDeck] = useState<Deck>(initialDeck);
@@ -240,7 +242,7 @@ export function DeckEditor({
         </p>
       )}
 
-      <ol className="mt-10 space-y-10">
+      <ol className="mt-10 space-y-10" style={brandVars as CSSProperties | undefined}>
         {deck.slides.map((slide, index) => (
           <li key={slide.id}>
             {editing ? (
@@ -354,7 +356,7 @@ function SlideToolbar({
   onDelete: () => void;
 }) {
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
       <span className="font-mono text-xs text-slate-400">
         {String(index + 1).padStart(2, "0")} / {total}
       </span>
@@ -374,7 +376,7 @@ function SlideToolbar({
         ))}
       </select>
 
-      <div className="ml-auto flex items-center gap-1 text-xs">
+      <div className="ml-auto flex flex-wrap items-center gap-1 text-xs">
         <ToolButton onClick={onMoveUp} disabled={index === 0} title="Move up">
           ↑
         </ToolButton>

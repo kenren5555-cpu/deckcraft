@@ -10,7 +10,6 @@ const inter = Inter({
   display: "swap",
 });
 
-// 克制的编辑感衬线,仅用于大标题。
 const fraunces = Fraunces({
   subsets: ["latin"],
   variable: "--font-fraunces",
@@ -23,7 +22,49 @@ export const metadata: Metadata = {
     template: "%s · DeckCraft",
   },
   description:
-    "Turn a report or set of notes into a clean, client-ready presentation deck, then export it as an editable PowerPoint file.",
+    "Turn a report, document or set of notes into a clean, client-ready presentation deck. Export as an editable PowerPoint file or PDF. Built for consultants and analysts.",
+  keywords: [
+    "AI presentation maker",
+    "consultant deck builder",
+    "PowerPoint export",
+    "report to slides",
+    "AI slide generator",
+    "management consulting",
+    "client presentation",
+  ],
+  authors: [{ name: "DeckCraft" }],
+  creator: "DeckCraft",
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "https://deckcraft.app",
+    siteName: "DeckCraft",
+    title: "DeckCraft — AI decks built for consultants",
+    description:
+      "Turn a report or set of notes into a clean, client-ready presentation deck, then export it as an editable PowerPoint file.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "DeckCraft — AI decks built for consultants",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DeckCraft — AI decks built for consultants",
+    description:
+      "Turn a report into a client-ready deck. Export as editable PPTX or PDF.",
+    images: ["/og-image.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+  icons: {
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+  },
 };
 
 export default function RootLayout({
@@ -33,6 +74,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} ${fraunces.variable} h-full`}>
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+      </head>
       <body className="flex min-h-full flex-col bg-white font-sans text-ink antialiased">
         <Nav />
         <main className="flex-1">{children}</main>

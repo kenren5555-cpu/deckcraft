@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DeckWorkspace } from "@/components/DeckWorkspace";
+import { brandCssVars, getBrandSettings } from "@/lib/brand";
 import type { Deck } from "@/types/deck";
 
 export const metadata: Metadata = {
@@ -25,5 +26,16 @@ export default async function DeckPage({
 
   if (error || !data) notFound();
 
-  return <DeckWorkspace id={data.id} initialDeck={data.deck_json as Deck} />;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const brand = user ? await getBrandSettings(supabase, user.id) : null;
+
+  return (
+    <DeckWorkspace
+      id={data.id}
+      initialDeck={data.deck_json as Deck}
+      brandVars={brandCssVars(brand)}
+    />
+  );
 }

@@ -25,7 +25,7 @@ const COLOR = {
 } as const;
 
 interface ThemePptx {
-  eyebrow: string;
+  eyebrowAccent: boolean; // eyebrow 用强调色(否则用浅灰)
   rule: boolean;
   leftBar: boolean;
 }
@@ -33,9 +33,9 @@ interface ThemePptx {
 // 对应 SlideRenderer 的 THEME_STYLES:executive/corporate 有强调横线,corporate 额外加左侧色条,
 // minimal 收敛(无横线、eyebrow 用浅灰)。
 const THEME_PPTX: Record<Theme, ThemePptx> = {
-  executive: { eyebrow: COLOR.accent, rule: true, leftBar: false },
-  minimal: { eyebrow: COLOR.faint, rule: false, leftBar: false },
-  corporate: { eyebrow: COLOR.accent, rule: true, leftBar: true },
+  executive: { eyebrowAccent: true, rule: true, leftBar: false },
+  minimal: { eyebrowAccent: false, rule: false, leftBar: false },
+  corporate: { eyebrowAccent: true, rule: true, leftBar: true },
 };
 
 // LAYOUT_WIDE = 13.333 × 7.5 英寸(现代 PowerPoint 默认 16:9 画布)。
@@ -43,9 +43,25 @@ const PAGE_W = 13.333;
 const PAGE_H = 7.5;
 const MARGIN_X = 0.9;
 
+// 品牌(已在服务端解析好):accent 为 #rrggbb 或纯 6 位 hex;logoDataUri 形如 "image/png;base64,…"。
+export interface PptxBrand {
+  accent?: string | null;
+  businessName?: string | null;
+  logoDataUri?: string | null;
+}
+
 export interface DeckToPptxOptions {
   /** 免费版:加背景水印 + 右下角标「Made with DeckCraft」。付费版传 false。 */
   watermark: boolean;
+  /** 品牌:强调色 / 业务名 / Logo(均可选)。 */
+  brand?: PptxBrand;
+}
+
+// 规整为 pptx 用的 6 位大写 hex(去 #);非法返回 null。
+function normalizeHex(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const v = value.trim().replace(/^#/, "");
+  return /^[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null;
 }
 
 export async function deckToPptxBuffer(
@@ -59,6 +75,8 @@ export async function deckToPptxBuffer(
 
   const RECT = pptx.ShapeType.rect;
   const t = THEME_PPTX[deck.theme] ?? THEME_PPTX.executive;
+  // 生效的强调色:品牌主色优先,否则默认 DeckCraft 强调色。
+  const accent = normalizeHex(opts.brand?.accent) ?? COLOR.accent;
   const contentX = t.leftBar ? 1.08 : MARGIN_X;
   const contentW = PAGE_W - contentX - MARGIN_X;
 
@@ -69,7 +87,7 @@ export async function deckToPptxBuffer(
       y,
       w: 0.62,
       h: 0.055,
-      fill: { color: COLOR.accent },
+      fill: { color: accent },
       line: { type: "none" },
     });
 
@@ -87,7 +105,7 @@ export async function deckToPptxBuffer(
       fontFace: FONT_SANS,
       fontSize: 12,
       bold: true,
-      color: t.eyebrow,
+      color: t.eyebrowAccent ? accent : COLOR.faint,
       charSpacing: 2,
     });
 
@@ -148,7 +166,7 @@ export async function deckToPptxBuffer(
         y: 0,
         w: 0.14,
         h: PAGE_H,
-        fill: { color: COLOR.accent },
+        fill: { color: accent },
         line: { type: "none" },
       });
     }
@@ -169,9 +187,46 @@ export async function deckToPptxBuffer(
       });
     }
 
-    renderSlideBody(s, slide, { t, contentX, contentW, addRule, addEyebrow, addBullets, addContentHeader });
+    renderSlideBody(s, slide, {
+      t,
+      accent,
+      contentX,
+      contentW,
+      addRule,
+      addEyebrow,
+      addBullets,
+      addContentHeader,
+    });
 
     if (slide.notes) s.addNotes(slide.notes);
+
+    // 品牌:Logo(右上)+ 业务名(左下),每页一致。
+    if (opts.brand?.logoDataUri) {
+      try {
+        s.addImage({
+          data: opts.brand.logoDataUri,
+          x: PAGE_W - 1.95,
+          y: 0.33,
+          w: 1.5,
+          h: 0.5,
+          sizing: { type: "contain", w: 1.5, h: 0.5 },
+        });
+      } catch {
+        // Logo 数据异常时跳过,不影响导出。
+      }
+    }
+    if (opts.brand?.businessName) {
+      s.addText(opts.brand.businessName, {
+        x: contentX,
+        y: PAGE_H - 0.46,
+        w: contentW * 0.6,
+        h: 0.3,
+        align: "left",
+        fontFace: FONT_SANS,
+        fontSize: 9,
+        color: COLOR.muted,
+      });
+    }
 
     if (opts.watermark) {
       s.addText("Made with DeckCraft", {
@@ -195,6 +250,7 @@ export async function deckToPptxBuffer(
 // 渲染上下文:把闭包工具一并传入,保持各 layout 函数无副作用、易读。
 interface RenderCtx {
   t: ThemePptx;
+  accent: string;
   contentX: number;
   contentW: number;
   addRule: (s: PptxSlide, x: number, y: number) => void;
@@ -212,7 +268,7 @@ interface RenderCtx {
 }
 
 function renderSlideBody(s: PptxSlide, slide: Slide, ctx: RenderCtx): void {
-  const { t, contentX, contentW } = ctx;
+  const { t, accent, contentX, contentW } = ctx;
 
   switch (slide.layout) {
     case "title": {
@@ -283,7 +339,7 @@ function renderSlideBody(s: PptxSlide, slide: Slide, ctx: RenderCtx): void {
         fontFace: FONT_SERIF,
         fontSize: 64,
         bold: true,
-        color: COLOR.accent,
+        color: accent,
         valign: "top",
       });
       s.addText(slide.body || slide.title, {

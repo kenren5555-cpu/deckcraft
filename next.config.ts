@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
 
   // pptxgenjs(及其依赖 jszip)是 Node 库,留给运行时从 node_modules 直接 require,
   // 不进打包,避免 bundler 处理其内部动态依赖时出问题(仅在 /api/export/pptx 的 nodejs 运行时用到)。
-  serverExternalPackages: ["pptxgenjs"],
+  serverExternalPackages: ["pptxgenjs", "mammoth"],
 };
 
 export default nextConfig;

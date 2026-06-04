@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PrintDeck } from "@/components/PrintDeck";
+import { brandCssVars, getBrandSettings } from "@/lib/brand";
 import type { Deck } from "@/types/deck";
 
 export const metadata: Metadata = {
@@ -37,11 +38,16 @@ export default async function DeckPrintPage({
     .maybeSingle();
   const watermark = (profile?.plan ?? "free") !== "paid";
 
+  const brand = user ? await getBrandSettings(supabase, user.id) : null;
+
   return (
     <PrintDeck
       deck={data.deck_json as Deck}
       deckId={data.id}
       watermark={watermark}
+      brandVars={brandCssVars(brand)}
+      logoUrl={brand?.logoUrl ?? null}
+      businessName={brand?.businessName ?? null}
     />
   );
 }

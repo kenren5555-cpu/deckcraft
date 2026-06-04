@@ -1,20 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import type { Deck } from "@/types/deck";
 import { SlideRenderer } from "@/components/slides/SlideRenderer";
 
 // 打印视图(→ 浏览器「另存为 PDF」)。与预览 / 导出同源于一份 Deck JSON。
 // 屏幕上呈现为一叠干净的幻灯片卡片 + 顶部工具条;打印时每页铺满一张 16:9 版面、
-// 工具条与全局导航隐藏。免费版叠加水印 + 角标(与 .pptx 导出一致)。
+// 工具条与全局导航隐藏。免费版叠加水印 + 角标;品牌色 / Logo / 业务名按 brand 设置叠加
+// (与 .pptx 导出一致)。
 export function PrintDeck({
   deck,
   deckId,
   watermark,
+  brandVars,
+  logoUrl,
+  businessName,
 }: {
   deck: Deck;
   deckId: string;
   watermark: boolean;
+  brandVars?: Record<string, string>;
+  logoUrl?: string | null;
+  businessName?: string | null;
 }) {
   return (
     <div className="bg-surface">
@@ -49,13 +57,33 @@ export function PrintDeck({
         </div>
       </div>
 
-      <div className="mx-auto max-w-4xl space-y-6 px-6 py-8 print:space-y-0 print:px-0 print:py-0">
+      <div
+        style={brandVars as CSSProperties | undefined}
+        className="mx-auto max-w-4xl space-y-6 px-6 py-8 print:space-y-0 print:px-0 print:py-0"
+      >
         {deck.slides.map((slide) => (
           <div
             key={slide.id}
             className="deck-print-page relative mx-auto w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
           >
             <SlideRenderer slide={slide} theme={deck.theme} bare />
+            {(logoUrl || businessName) && (
+              <div className="pointer-events-none absolute inset-0 z-20" aria-hidden>
+                {logoUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoUrl}
+                    alt=""
+                    className="absolute right-5 top-4 h-6 w-auto object-contain"
+                  />
+                )}
+                {businessName && (
+                  <span className="absolute bottom-3 left-5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                    {businessName}
+                  </span>
+                )}
+              </div>
+            )}
             {watermark && (
               <div
                 className="pointer-events-none absolute inset-0 z-10 select-none"
