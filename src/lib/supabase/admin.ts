@@ -10,3 +10,6 @@ export function createSupabaseAdminClient() {
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }
+
+// 供权威写入(配额、计费)的辅助函数复用此类型。
+export type SupabaseAdminClient = ReturnType<typeof createSupabaseAdminClient>;

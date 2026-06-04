@@ -87,3 +87,12 @@ create policy "decks_owner_all" on public.decks
 drop policy if exists "brand_owner_all" on public.brand_settings;
 create policy "brand_owner_all" on public.brand_settings
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ───────────────────────── Stripe 计费字段(Phase 6) ─────────────────────────
+-- plan 已在 users 表;此处加 Stripe 关联。计费字段只由 webhook/服务端(secret key)写入,
+-- 客户端只读自己的行(users_self_select),无法篡改 plan。
+alter table public.users add column if not exists stripe_customer_id     text;
+alter table public.users add column if not exists stripe_subscription_id text;
+-- webhook 在缺少 metadata.user_id 时按 customer id 回溯用户。
+create index if not exists users_stripe_customer_idx
+  on public.users (stripe_customer_id);

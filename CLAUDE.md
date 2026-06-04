@@ -114,7 +114,7 @@ src/
 - **Phase 3 · 行内编辑**:支持改标题/正文/要点、增删页、重排页,编辑实时同步回 deck JSON。验收:可手动微调每页并实时反映。✅ 已完成
 - **Phase 4 · 认证 + 持久化**:接入 Supabase Auth(`@supabase/ssr`)与上面三张表;登录后可保存/读取 decks;接线免费版月度额度(`monthly_quota_used`),超限拦截并引导升级。(需 Supabase)✅ 代码完成(待在 Supabase 运行 `supabase/schema.sql` 建表 + 关闭邮箱确认后做 e2e 验收)
 - **Phase 5 · 导出**:用 `pptxgenjs` 由 deck JSON 生成可编辑 .pptx(`/api/export/pptx`);提供「打印视图 → PDF」;免费版导出加水印 + 角标「Made with DeckCraft」。✅ 已完成(离线生成校验通过;登录态浏览器下载 / 打印 e2e 与 Phase 4 的 DB e2e 一并验收)
-- **Phase 6 · 支付**:接入 Stripe 订阅与 `/api/stripe/webhook`,升级后解除额度限制、去水印。(需 Stripe)
+- **Phase 6 · 支付**:接入 Stripe 订阅与 `/api/stripe/webhook`,升级后解除额度限制、去水印。(需 Stripe)✅ 代码完成(未登录 UI 路径已实测;支付 e2e 待配置 Stripe 后联调,步骤见文末 Phase 6 备注)
 - **Phase 7 · 品牌 + 主题 + docx + 打磨 + SEO**:`brand_settings`(logo/配色)、2–3 套视觉主题、用 `mammoth` 支持 .docx 上传抽文本、完善 SEO 落地页、错误态与加载态、移动端适配(可选 PWA)。
 
 ## MVP 不做(明确不实现,除非后续指示)
@@ -185,3 +185,17 @@ src/
 - **导出前 flush**:`DeckWorkspace` 增加 `flush()`(取消去抖、立即 `PATCH` 落库),`DeckEditor` 两个导出动作先 `await onBeforeExport()` 再导出,保证「库里那份 = 你看到的那份」。PPTX 走 `fetch` + Blob 下载;PDF 用同标签 `router.push`(避免 await 后 `window.open` 被弹窗拦截)。
 - **验证**:`build` / `tsc` / `eslint` 全过;并用样例 deck(覆盖全部 6 种 layout)离线调用 `deckToPptxBuffer` 生成 .pptx,用 jszip 校验:含 `ppt/presentation.xml`、slide 数与 deck 一致、角标仅在 free 版每页出现(paid 版 0)。登录态下的浏览器下载 / 打印 e2e 与 Phase 4 的 DB e2e 一并验收。
 - **关键依赖**:`pptxgenjs`。
+
+## 实现备注(Phase 6)
+
+支付:Stripe 订阅。升级解锁 = 把 `users.plan` 翻成 `'paid'` —— 额度(`quota.ts`)与水印(`pptx.ts` / 打印视图)本就以 `plan==='paid'` 为闸门,故本阶段只需驱动 plan,不改下游。
+
+- **Stripe 隔离**:`src/lib/stripe.ts` 是唯一初始化 Stripe(secret key)的地方,导出 `getStripe()` / `isBillingConfigured()` / `siteOrigin()` / `getOrCreateCustomer()`,仅服务端使用(类比 `llm.ts` 的隔离思路)。
+- **Checkout**:`POST /api/stripe/checkout`(nodejs)登录校验 → 取 / 建 Stripe customer(回写 `users.stripe_customer_id`,用 admin)→ 建订阅模式 Checkout 会话(`client_reference_id` + `subscription_data.metadata.user_id` 双重带上用户)→ 返回托管页 URL,前端 `window.location` 跳转。`success_url=/app?checkout=success`、`cancel_url=/pricing?checkout=cancel`。
+- **Webhook(plan 的权威来源)**:`POST /api/stripe/webhook`(nodejs)用 **raw body + `constructEventAsync` 验签**;用 admin(secret key,绕 RLS)写 plan。`checkout.session.completed` 与订阅 active/trialing → `paid`;`customer.subscription.deleted` 或非活跃 → `free`。归属用户:优先 `metadata.user_id`,回退按 `stripe_customer_id` 匹配。按 id 覆盖写,天然幂等。proxy 不拦该路由(非 `/app`、无 cookie 即放行,且中间件不消费 body)。
+- **Portal**:`POST /api/stripe/portal` 读本人 `stripe_customer_id` → 建 Billing Portal 会话 → 跳转。付费用户在 `/pricing` 与 `/app` 都能「Manage billing」(取消 / 改支付方式)。
+- **UI**:`/pricing` 改为服务端读 session + plan:未登录点「Upgrade to Pro」→ `/login?redirect=/pricing`;已登录 → Checkout;已是 Pro → 显示「Current plan」+ Manage billing。客户端按钮在 `src/components/billing/`(`UpgradeButton` / `ManageBillingButton`)。`/app` 账户条:免费版给「Upgrade to Pro」链接、付费版给 Manage billing;`?checkout=success` 显示激活提示(plan 由 webhook 异步落库,故文案提示稍候刷新)。
+- **数据库 / 环境**:`schema.sql` 幂等新增 `users.stripe_customer_id` / `stripe_subscription_id` + 索引(需重跑一次)。`.env.example` 增 `STRIPE_PRICE_ID` 与可选 `NEXT_PUBLIC_SITE_URL`;用 Checkout 托管页,前端不需 publishable key。
+- **验证**:`build` / `tsc` / `eslint` 全过;dev 下实测 `/pricing`(未登录)渲染正确、Pro 卡挂载客户端按钮、点「Upgrade」→ 跳 `/login?redirect=/pricing`,零控制台报错。真正的支付 e2e(test 卡 → webhook → `plan=paid` → 去水印 / 解额度 → Portal 取消)需配置 Stripe 后联调。
+- **Stripe 配置(联调步骤,缺密钥时照此做)**:① Stripe 后台建 Product + 月度 Price,把 `price_xxx` 填进 `.env.local` 的 `STRIPE_PRICE_ID`;② 填 `STRIPE_SECRET_KEY`(test 模式 `sk_test_...`);③ 本地 `stripe listen --forward-to localhost:3000/api/stripe/webhook` 拿 `whsec_...` 填 `STRIPE_WEBHOOK_SECRET`(线上则在后台建 webhook 端点指向 `/api/stripe/webhook`,监听 `checkout.session.completed`、`customer.subscription.*`);④ 在 Supabase 重跑一次更新后的 `schema.sql` 建好计费列。
+- **关键依赖**:`stripe`。

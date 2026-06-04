@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/login/actions";
 import { FREE_MONTHLY_QUOTA } from "@/lib/quota";
+import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 
 export const metadata: Metadata = {
   title: "Workspace",
@@ -15,7 +16,12 @@ type DeckRow = {
   updated_at: string;
 };
 
-export default async function WorkspacePage() {
+export default async function WorkspacePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ checkout?: string }>;
+}) {
+  const { checkout } = await searchParams;
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -54,6 +60,13 @@ export default async function WorkspacePage() {
         </Link>
       </div>
 
+      {checkout === "success" && (
+        <p className="mt-6 rounded-xl border border-accent/30 bg-accent/5 px-5 py-3 text-sm text-ink">
+          <span className="font-medium">Thanks for upgrading to Pro.</span> Your
+          plan is being activated — if it still shows Free, refresh in a moment.
+        </p>
+      )}
+
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-surface px-5 py-3 text-sm">
         <div className="text-slate-600">
           Signed in as <span className="font-medium text-ink">{user?.email}</span>
@@ -70,14 +83,28 @@ export default async function WorkspacePage() {
             </span>
           )}
         </div>
-        <form action={signOut}>
-          <button
-            type="submit"
-            className="rounded-lg px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-white hover:text-ink"
-          >
-            Sign out
-          </button>
-        </form>
+        <div className="flex items-center gap-1">
+          {plan === "paid" ? (
+            <ManageBillingButton className="rounded-lg px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-white hover:text-ink disabled:opacity-60">
+              Manage billing
+            </ManageBillingButton>
+          ) : (
+            <Link
+              href="/pricing"
+              className="rounded-lg px-3 py-1.5 font-medium text-accent transition-colors hover:bg-white"
+            >
+              Upgrade to Pro
+            </Link>
+          )}
+          <form action={signOut}>
+            <button
+              type="submit"
+              className="rounded-lg px-3 py-1.5 font-medium text-slate-600 transition-colors hover:bg-white hover:text-ink"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
       </div>
 
       {decks.length === 0 ? (
