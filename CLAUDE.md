@@ -113,7 +113,7 @@ src/
 - **Phase 2 · 生成核心 + 预览**:实现 `src/lib/llm.ts` 的 `generateDeck` 与 `/api/generate`;`/app/new` 粘贴文本即可生成;实现按 layout 渲染的幻灯片组件,在 `/app/deck/[id]` 预览(本阶段先不做持久化,deck 暂存于客户端状态/URL state)。验收:粘贴一段文字 → 产出结构合理、分页清晰的 deck 预览。(需 `ANTHROPIC_API_KEY`)✅ 已完成(渲染/错误路径已验证;待用真实 key 跑一次成功生成做最终验收)
 - **Phase 3 · 行内编辑**:支持改标题/正文/要点、增删页、重排页,编辑实时同步回 deck JSON。验收:可手动微调每页并实时反映。✅ 已完成
 - **Phase 4 · 认证 + 持久化**:接入 Supabase Auth(`@supabase/ssr`)与上面三张表;登录后可保存/读取 decks;接线免费版月度额度(`monthly_quota_used`),超限拦截并引导升级。(需 Supabase)✅ 代码完成(待在 Supabase 运行 `supabase/schema.sql` 建表 + 关闭邮箱确认后做 e2e 验收)
-- **Phase 5 · 导出**:用 `pptxgenjs` 由 deck JSON 生成可编辑 .pptx(`/api/export/pptx`);提供「打印视图 → PDF」;免费版导出加水印 + 角标「Made with DeckCraft」。
+- **Phase 5 · 导出**:用 `pptxgenjs` 由 deck JSON 生成可编辑 .pptx(`/api/export/pptx`);提供「打印视图 → PDF」;免费版导出加水印 + 角标「Made with DeckCraft」。✅ 已完成(离线生成校验通过;登录态浏览器下载 / 打印 e2e 与 Phase 4 的 DB e2e 一并验收)
 - **Phase 6 · 支付**:接入 Stripe 订阅与 `/api/stripe/webhook`,升级后解除额度限制、去水印。(需 Stripe)
 - **Phase 7 · 品牌 + 主题 + docx + 打磨 + SEO**:`brand_settings`(logo/配色)、2–3 套视觉主题、用 `mammoth` 支持 .docx 上传抽文本、完善 SEO 落地页、错误态与加载态、移动端适配(可选 PWA)。
 
@@ -173,3 +173,15 @@ src/
 - **配额**:`src/lib/quota.ts`,免费版 `FREE_MONTHLY_QUOTA = 5`/自然月(跨月自动重置);超限 → `/api/generate` 返 402 `quota_exceeded`,前端提示并引导 `/pricing`。
 - **验证**:`build` / `tsc` / `eslint` 全过;运行时已验证登录页渲染 + 未登录守卫重定向,零报错。注册→生成→存库→配额的 e2e 待数据库建表后验收。
 - **已知良性警告**:`@supabase/ssr` 在 Edge(proxy)里引用 `process.version`,Next 给出 Edge Runtime 提示;官方范式如此,生产可正常运行。
+
+## 实现备注(Phase 5)
+
+导出:同一份 Deck JSON 既驱动预览 / 编辑,也驱动 .pptx 与打印 PDF —— 唯一契约不变。
+
+- **PPTX 生成**:`src/lib/pptx.ts` 导出 `deckToPptxBuffer(deck, { watermark })`,用 `pptxgenjs`(`LAYOUT_WIDE`,13.333×7.5in)按 6 种 layout 渲染;主题映射对齐 `SlideRenderer` 的 `THEME_STYLES`(executive/corporate 有强调横线,corporate 加左侧色条,minimal 收敛)。字体刻意用 PowerPoint/Keynote/WPS 普遍自带的 **Georgia(衬线)/ Calibri(正文)**(而非 Inter/Fraunces),保证导出后跨平台不丢字形、每个文本框可继续编辑(相对「图片式 PPT」的护城河)。演讲备注写入 slide notes。本文件不触碰模型(LLM 仍只在 `llm.ts`)。
+- **`/api/export/pptx`**:`runtime=nodejs`、`maxDuration=30`;登录校验 → 按 id 读库取 `deck_json`(RLS 仅本人)→ 读本人 `plan` 决定是否水印 → 生成 → 以 `Content-Disposition: attachment` + RFC 5987 `filename*`(支持中文标题)返回二进制。`next.config.ts` 把 `pptxgenjs` 列入 `serverExternalPackages`(不进打包,运行时直接 require)。
+- **打印 → PDF**:`/app/deck/[id]/print` 服务端读库(RLS)+ plan → 客户端 `PrintDeck` 渲染一叠 `SlideRenderer`(新增 `bare`:去卡片圆角/边框/阴影、保留 corporate 色条)。本页内联打印 CSS:`@page`(13.333×7.5in,margin 0)+ `print-color-adjust:exact`(强制打印强调色)+ `break-after:page`;屏幕显示工具条(Save as PDF → `window.print()`),打印时隐藏。Nav/Footer 加 `print:hidden`。
+- **免费版水印**:`.pptx` 每页加浅色「DeckCraft」背景字 + 右下角角标「Made with DeckCraft」;打印视图同样叠加。付费版(`plan==='paid'`)无水印。plan 只读自服务端,客户端不可篡改。
+- **导出前 flush**:`DeckWorkspace` 增加 `flush()`(取消去抖、立即 `PATCH` 落库),`DeckEditor` 两个导出动作先 `await onBeforeExport()` 再导出,保证「库里那份 = 你看到的那份」。PPTX 走 `fetch` + Blob 下载;PDF 用同标签 `router.push`(避免 await 后 `window.open` 被弹窗拦截)。
+- **验证**:`build` / `tsc` / `eslint` 全过;并用样例 deck(覆盖全部 6 种 layout)离线调用 `deckToPptxBuffer` 生成 .pptx,用 jszip 校验:含 `ppt/presentation.xml`、slide 数与 deck 一致、角标仅在 free 版每页出现(paid 版 0)。登录态下的浏览器下载 / 打印 e2e 与 Phase 4 的 DB e2e 一并验收。
+- **关键依赖**:`pptxgenjs`。

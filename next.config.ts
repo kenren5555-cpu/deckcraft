@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
 
   // 固定工作区根:避免因上层目录存在 package-lock.json 而把根错误推断到用户主目录。
   outputFileTracingRoot: process.cwd(),
+
+  // pptxgenjs(及其依赖 jszip)是 Node 库,留给运行时从 node_modules 直接 require,
+  // 不进打包,避免 bundler 处理其内部动态依赖时出问题(仅在 /api/export/pptx 的 nodejs 运行时用到)。
+  serverExternalPackages: ["pptxgenjs"],
 };
 
 export default nextConfig;

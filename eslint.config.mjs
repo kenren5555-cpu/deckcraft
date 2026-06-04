@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 本地一次性 seed / 脚本(不入库、不参与 lint;见 .gitignore)
+    "_seed.js",
   ]),
 ]);
 

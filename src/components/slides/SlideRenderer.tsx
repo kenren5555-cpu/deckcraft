@@ -168,12 +168,21 @@ function SlideBody({ slide, t }: { slide: Slide; t: ThemeStyle }) {
   }
 }
 
-export function SlideRenderer({ slide, theme }: { slide: Slide; theme: Theme }) {
+// bare:用于打印视图(→ PDF),去掉卡片圆角/边框/阴影让幻灯片铺满整页,
+// 但保留各主题的 frame(如 corporate 的左侧强调色条)。
+export function SlideRenderer({
+  slide,
+  theme,
+  bare = false,
+}: {
+  slide: Slide;
+  theme: Theme;
+  bare?: boolean;
+}) {
   const t = THEME_STYLES[theme] ?? THEME_STYLES.executive;
+  const chrome = bare ? "" : "rounded-xl border shadow-sm";
   return (
-    <div
-      className={`aspect-[16/9] w-full overflow-hidden rounded-xl border shadow-sm ${t.frame}`}
-    >
+    <div className={`aspect-[16/9] w-full overflow-hidden ${chrome} ${t.frame}`}>
       <div className="flex h-full flex-col px-10 py-9">
         <SlideBody slide={slide} t={t} />
       </div>

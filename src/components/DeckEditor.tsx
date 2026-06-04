@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Deck, DeckTheme, Slide, SlideLayout } from "@/types/deck";
 import {
   changeLayoutAt,
@@ -42,24 +43,91 @@ const THEME_OPTIONS: DeckTheme[] = ["executive", "minimal", "corporate"];
 
 type Mode = "edit" | "preview";
 
+// 客户端下载文件名:去掉文件系统非法字符,保留中文标题;空标题兜底为 "deck"。
+function downloadName(title: string): string {
+  const cleaned = title.replace(/[\\/:*?"<>|]+/g, "").trim();
+  return cleaned || "deck";
+}
+
 export function DeckEditor({
   initialDeck,
+  deckId,
   onPersist,
+  onBeforeExport,
   saveStatus = "idle",
 }: {
   initialDeck: Deck;
+  deckId: string;
   onPersist: (deck: Deck) => void;
+  onBeforeExport?: () => Promise<void>;
   saveStatus?: SaveStatus;
 }) {
+  const router = useRouter();
   const [deck, setDeck] = useState<Deck>(initialDeck);
   const [mode, setMode] = useState<Mode>("edit");
   // 删除需二次确认(无 undo,避免误删整页内容)。
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  // 导出态:同一时刻只跑一个导出;失败时显示一行提示。
+  const [exporting, setExporting] = useState<null | "pptx" | "pdf">(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   function apply(next: Deck) {
     setDeck(next);
     onPersist(next);
     if (pendingDelete) setPendingDelete(null);
+  }
+
+  // 导出 .pptx:先 flush 落库,再请求服务端按 id 生成,拿到二进制后触发下载。
+  async function exportPptx() {
+    if (exporting) return;
+    setExportError(null);
+    setExporting("pptx");
+    try {
+      await onBeforeExport?.();
+      const res = await fetch("/api/export/pptx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: deckId }),
+      });
+      if (!res.ok) {
+        let message = "Export failed. Please try again.";
+        try {
+          const data = await res.json();
+          if (data?.error) message = data.error as string;
+        } catch {
+          // 非 JSON 错误(极少见),沿用默认文案。
+        }
+        setExportError(message);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${downloadName(deck.title)}.pptx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError("Could not reach the server. Please try again.");
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  // 导出 PDF:先 flush 落库,再进入干净的打印视图(用户在浏览器里「另存为 PDF」)。
+  // 同标签页跳转,避免 await 后 window.open 被弹窗拦截。
+  async function exportPdf() {
+    if (exporting) return;
+    setExportError(null);
+    setExporting("pdf");
+    try {
+      await onBeforeExport?.();
+      router.push(`/app/deck/${deckId}/print`);
+    } finally {
+      setExporting(null);
+    }
   }
 
   function handleDelete(index: number, slideId: string) {
@@ -144,22 +212,33 @@ export function DeckEditor({
 
           <button
             type="button"
-            disabled
-            title="Export arrives in a later phase"
-            className="cursor-not-allowed rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-400"
+            onClick={exportPdf}
+            disabled={exporting !== null}
+            title="Open a clean print view, then save as PDF"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Export PDF
+            {exporting === "pdf" ? "Opening…" : "Export PDF"}
           </button>
           <button
             type="button"
-            disabled
-            title="Export arrives in a later phase"
-            className="cursor-not-allowed rounded-xl bg-accent/40 px-4 py-2 text-sm font-medium text-white"
+            onClick={exportPptx}
+            disabled={exporting !== null}
+            title="Download an editable PowerPoint file"
+            className="rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Export PPTX
+            {exporting === "pptx" ? "Exporting…" : "Export PPTX"}
           </button>
         </div>
       </div>
+
+      {exportError && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {exportError}
+        </p>
+      )}
 
       <ol className="mt-10 space-y-10">
         {deck.slides.map((slide, index) => (
