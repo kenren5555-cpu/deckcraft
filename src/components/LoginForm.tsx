@@ -2,11 +2,18 @@
 
 import { useActionState, useState } from "react";
 import { authenticate, type AuthState } from "@/app/login/actions";
+import type { LoginLabels } from "@/lib/i18n";
 
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-ink shadow-sm outline-none placeholder:text-slate-400 focus:border-accent focus:ring-2 focus:ring-accent/20";
 
-export function LoginForm({ redirectTo }: { redirectTo: string }) {
+export function LoginForm({
+  redirectTo,
+  labels,
+}: {
+  redirectTo: string;
+  labels: LoginLabels;
+}) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [state, formAction, pending] = useActionState<AuthState, FormData>(
     authenticate,
@@ -20,7 +27,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
 
       <div>
         <label htmlFor="email" className="block text-sm font-medium text-ink">
-          Email
+          {labels.email}
         </label>
         <input
           id="email"
@@ -35,7 +42,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
 
       <div>
         <label htmlFor="password" className="block text-sm font-medium text-ink">
-          Password
+          {labels.password}
         </label>
         <input
           id="password"
@@ -60,20 +67,20 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
         className="w-full rounded-xl bg-accent px-6 py-3 font-medium text-white shadow-sm transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
       >
         {pending
-          ? "Working…"
+          ? labels.working
           : mode === "signin"
-            ? "Sign in"
-            : "Create account"}
+            ? labels.signIn
+            : labels.createAccount}
       </button>
 
       <p className="text-center text-sm text-slate-500">
-        {mode === "signin" ? "New to DeckCraft? " : "Already have an account? "}
+        {mode === "signin" ? labels.newUser : labels.existingUser}
         <button
           type="button"
           onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
           className="font-medium text-accent hover:text-accent-strong"
         >
-          {mode === "signin" ? "Create an account" : "Sign in"}
+          {mode === "signin" ? labels.createAccountLink : labels.signInLink}
         </button>
       </p>
     </form>

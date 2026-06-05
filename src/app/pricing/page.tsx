@@ -3,25 +3,13 @@ import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UpgradeButton } from "@/components/billing/UpgradeButton";
 import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
+import { getCurrentLocale, getDictionary } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Pricing",
-};
-
-const freeFeatures = [
-  "A few decks every month",
-  "AI-generated structure",
-  "Inline editing",
-  "Export with a DeckCraft watermark",
-];
-
-const proFeatures = [
-  "Unlimited decks",
-  "No watermark",
-  "All visual themes",
-  "Brand colors and logo",
-  "Priority generation",
-];
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getCurrentLocale();
+  const { pricing } = getDictionary(locale);
+  return { title: pricing.metaTitle };
+}
 
 const PRIMARY_CTA =
   "mt-8 block w-full rounded-xl bg-accent px-5 py-3 text-center font-medium text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60";
@@ -34,6 +22,8 @@ export default async function PricingPage({
   searchParams: Promise<{ checkout?: string }>;
 }) {
   const { checkout } = await searchParams;
+  const locale = await getCurrentLocale();
+  const { pricing, billing } = getDictionary(locale);
 
   const supabase = await createSupabaseServerClient();
   const {
@@ -54,31 +44,29 @@ export default async function PricingPage({
     <div className="mx-auto max-w-5xl px-6 py-16">
       <div className="max-w-2xl">
         <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-          Simple pricing for client-ready work
+          {pricing.title}
         </h1>
-        <p className="mt-3 text-lg text-slate-600">
-          Start free. Upgrade when you are ready to remove the watermark and
-          unlock unlimited decks.
-        </p>
+        <p className="mt-3 text-lg text-slate-600">{pricing.subtitle}</p>
       </div>
 
       {checkout === "cancel" && (
         <p className="mt-8 rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm text-slate-600">
-          Checkout canceled — no charge was made. You can upgrade whenever you
-          are ready.
+          {pricing.checkoutCancel}
         </p>
       )}
 
       <div className="mt-12 grid gap-6 sm:grid-cols-2">
         {/* Free */}
         <div className="rounded-2xl border border-slate-200 bg-white p-8">
-          <h2 className="text-lg font-semibold text-ink">Free</h2>
+          <h2 className="text-lg font-semibold text-ink">{pricing.free}</h2>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-serif text-4xl font-semibold text-ink">$0</span>
-            <span className="text-slate-500">to get started</span>
+            <span className="font-serif text-4xl font-semibold text-ink">
+              {pricing.freePrice}
+            </span>
+            <span className="text-slate-500">{pricing.freeUnit}</span>
           </div>
           <ul className="mt-6 space-y-3 text-slate-600">
-            {freeFeatures.map((feature) => (
+            {pricing.freeFeatures.map((feature) => (
               <li key={feature} className="flex gap-2">
                 <span aria-hidden className="text-accent">
                   —
@@ -88,26 +76,28 @@ export default async function PricingPage({
             ))}
           </ul>
           <Link href="/app/new" className={SECONDARY_CTA}>
-            Start for free
+            {pricing.freeCta}
           </Link>
         </div>
 
         {/* Pro */}
         <div className="rounded-2xl border border-accent bg-white p-8 shadow-sm ring-1 ring-accent/20">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-ink">Pro</h2>
+            <h2 className="text-lg font-semibold text-ink">{pricing.pro}</h2>
             {isPaid && (
               <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">
-                Current plan
+                {pricing.currentPlan}
               </span>
             )}
           </div>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-serif text-4xl font-semibold text-ink">$19</span>
-            <span className="text-slate-500">per month</span>
+            <span className="font-serif text-4xl font-semibold text-ink">
+              {pricing.proPrice}
+            </span>
+            <span className="text-slate-500">{pricing.proUnit}</span>
           </div>
           <ul className="mt-6 space-y-3 text-slate-600">
-            {proFeatures.map((feature) => (
+            {pricing.proFeatures.map((feature) => (
               <li key={feature} className="flex gap-2">
                 <span aria-hidden className="text-accent">
                   —
@@ -117,16 +107,18 @@ export default async function PricingPage({
             ))}
           </ul>
           {isPaid ? (
-            <ManageBillingButton className={PRIMARY_CTA} />
+            <ManageBillingButton className={PRIMARY_CTA} labels={billing} />
           ) : (
-            <UpgradeButton authed={!!user} className={PRIMARY_CTA} />
+            <UpgradeButton
+              authed={!!user}
+              className={PRIMARY_CTA}
+              labels={billing}
+            />
           )}
         </div>
       </div>
 
-      <p className="mt-8 text-sm text-slate-500">
-        Secure payments by Stripe. Cancel anytime from the billing portal.
-      </p>
+      <p className="mt-8 text-sm text-slate-500">{pricing.stripeNote}</p>
     </div>
   );
 }

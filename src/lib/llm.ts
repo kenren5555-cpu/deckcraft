@@ -29,6 +29,8 @@ export interface GenerateDeckInput {
   deckType?: string;
   /** 受众与语气,如 "Executive — concise and high level"。 */
   tone?: string;
+  /** Human-readable output language name, e.g. "Japanese". */
+  outputLanguage?: string;
 }
 
 export type DeckGenerationErrorCode =
@@ -57,7 +59,10 @@ const LAYOUTS: readonly SlideLayout[] = [
   "closing",
 ];
 const THEMES: readonly DeckTheme[] = ["executive", "minimal", "corporate"];
-const DEFAULT_MODEL = "claude-sonnet-4-6";
+type LlmProvider = "deepseek" | "anthropic";
+const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
+const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
+const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-pro";
 
 const SYSTEM_PROMPT = `You are DeckCraft, a senior management consultant who turns raw material into a clear, client-ready slide deck.
 
@@ -88,7 +93,7 @@ Rules:
 - Write in the requested tone. Stay grounded in the source material; do not invent facts or figures.
 - Add brief "notes" describing what the presenter should say on each slide.
 - Pick the "theme" that best fits the tone (default "executive").
-- LANGUAGE: Write ALL human-readable content — title, subtitle, bullets, columnLeft, columnRight, body, notes — in Simplified Chinese (简体中文), regardless of the language of the source material. Keep every JSON key, every "layout" value, every "theme" value, and every "id" value exactly as the English identifiers defined above; do NOT translate those.
+- LANGUAGE: Write ALL human-readable content — title, subtitle, bullets, columnLeft, columnRight, body, notes — in the requested output language, regardless of the language of the source material. Keep every JSON key, every "layout" value, every "theme" value, and every "id" value exactly as the English identifiers defined above; do NOT translate those.
 
 Output ONLY the JSON object.`;
 
@@ -96,6 +101,7 @@ function buildUserPrompt(input: GenerateDeckInput): string {
   const parts: string[] = [];
   if (input.deckType) parts.push(`Deck type: ${input.deckType}`);
   if (input.tone) parts.push(`Audience and tone: ${input.tone}`);
+  parts.push(`Output language: ${input.outputLanguage || "Simplified Chinese"}`);
   parts.push(
     "Build a client-ready deck from the following source material:",
     "---",
@@ -103,6 +109,123 @@ function buildUserPrompt(input: GenerateDeckInput): string {
     "---",
   );
   return parts.join("\n");
+}
+
+function getLlmProvider(): LlmProvider {
+  const provider = process.env.LLM_PROVIDER?.trim().toLowerCase();
+  if (provider === "deepseek" || provider === "anthropic") return provider;
+  return process.env.DEEPSEEK_API_KEY?.trim() ? "deepseek" : "anthropic";
+}
+
+function retryableUserPrompt(userPrompt: string, attempt: number): string {
+  return attempt === 0
+    ? userPrompt
+    : `${userPrompt}\n\nYour previous reply was not valid JSON matching the schema. Reply with ONLY the corrected JSON object.`;
+}
+
+async function callAnthropic(userPrompt: string, attempt: number): Promise<string> {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) {
+    throw new DeckGenerationError(
+      "Server is missing ANTHROPIC_API_KEY. Add it to .env.local and restart the dev server.",
+      "missing_api_key",
+    );
+  }
+
+  const client = new Anthropic({ apiKey });
+  const model = process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL;
+  const message = await client.messages.create({
+    model,
+    max_tokens: 8192,
+    temperature: 0.4,
+    system: SYSTEM_PROMPT,
+    messages: [
+      {
+        role: "user",
+        content: retryableUserPrompt(userPrompt, attempt),
+      },
+    ],
+  });
+
+  return message.content
+    .map((block) => (block.type === "text" ? block.text : ""))
+    .join("")
+    .trim();
+}
+
+interface DeepSeekChatCompletion {
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+    };
+  }>;
+  error?: {
+    message?: string;
+    type?: string;
+    code?: string;
+  };
+}
+
+async function callDeepSeek(userPrompt: string, attempt: number): Promise<string> {
+  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+  if (!apiKey) {
+    throw new DeckGenerationError(
+      "Server is missing DEEPSEEK_API_KEY. Add it to .env.local and restart the dev server.",
+      "missing_api_key",
+    );
+  }
+
+  const baseUrl = (
+    process.env.DEEPSEEK_BASE_URL?.trim() || DEFAULT_DEEPSEEK_BASE_URL
+  ).replace(/\/+$/, "");
+  const model = process.env.DEEPSEEK_MODEL?.trim() || DEFAULT_DEEPSEEK_MODEL;
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: retryableUserPrompt(userPrompt, attempt) },
+      ],
+      max_tokens: 8192,
+      temperature: 0.4,
+    }),
+  });
+
+  const body = (await response.json().catch(() => ({}))) as DeepSeekChatCompletion;
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new DeckGenerationError(
+        "DEEPSEEK_API_KEY was rejected by the API. Check the key in .env.local.",
+        "missing_api_key",
+      );
+    }
+    const message = body.error?.message || `DeepSeek API returned HTTP ${response.status}.`;
+    throw new Error(message);
+  }
+
+  const text = body.choices?.[0]?.message?.content?.trim();
+  if (!text) {
+    throw new DeckGenerationError(
+      "DeepSeek did not return any text content.",
+      "invalid_output",
+    );
+  }
+  return text;
+}
+
+async function callModel(
+  provider: LlmProvider,
+  userPrompt: string,
+  attempt: number,
+): Promise<string> {
+  return provider === "deepseek"
+    ? callDeepSeek(userPrompt, attempt)
+    : callAnthropic(userPrompt, attempt);
 }
 
 /** 从模型输出中抽取 JSON 对象文本(去除代码围栏与前后缀)。 */
@@ -195,47 +318,24 @@ export async function generateDeck(input: GenerateDeckInput): Promise<Deck> {
     );
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    throw new DeckGenerationError(
-      "Server is missing ANTHROPIC_API_KEY. Add it to .env.local and restart the dev server.",
-      "missing_api_key",
-    );
-  }
-
   ensureProxyDispatcher();
-  const client = new Anthropic({ apiKey });
-  const model = process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL;
+  const provider = getLlmProvider();
   const userPrompt = buildUserPrompt({ ...input, content });
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const message = await client.messages.create({
-        model,
-        max_tokens: 8192,
-        temperature: 0.4,
-        system: SYSTEM_PROMPT,
-        messages: [
-          {
-            role: "user",
-            content:
-              attempt === 0
-                ? userPrompt
-                : `${userPrompt}\n\nYour previous reply was not valid JSON matching the schema. Reply with ONLY the corrected JSON object.`,
-          },
-        ],
-      });
-
-      const text = message.content
-        .map((block) => (block.type === "text" ? block.text : ""))
-        .join("")
-        .trim();
-
+      const text = await callModel(provider, userPrompt, attempt);
       const parsed = JSON.parse(extractJsonObject(text));
       return coerceDeck(parsed, input);
     } catch (error) {
       lastError = error;
+      if (
+        error instanceof DeckGenerationError &&
+        error.code === "missing_api_key"
+      ) {
+        throw error;
+      }
       // 鉴权失败重试无意义,直接给出明确提示。Anthropic 的 API 错误带有 status 字段。
       const status =
         error && typeof error === "object" && "status" in error
@@ -243,7 +343,7 @@ export async function generateDeck(input: GenerateDeckInput): Promise<Deck> {
           : undefined;
       if (status === 401 || status === 403) {
         throw new DeckGenerationError(
-          "ANTHROPIC_API_KEY was rejected by the API. Check the key in .env.local.",
+          "The configured LLM API key was rejected. Check the key in .env.local.",
           "missing_api_key",
         );
       }

@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import type { SupabaseAdminClient } from "@/lib/supabase/admin";
+import { normalizeSiteUrl } from "@/lib/site";
 
 // 唯一初始化 Stripe 服务端客户端的地方(类比 llm.ts 的隔离思路)。
 // 仅服务端使用:用 secret key,绝不进任何客户端 / NEXT_PUBLIC 代码。
@@ -23,10 +24,9 @@ export function isBillingConfigured(): boolean {
 
 // Checkout / Portal 回跳用的站点根地址:优先显式配置,其次请求来源,最后从 URL 推断。
 export function siteOrigin(request: Request): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    request.headers.get("origin") ||
-    new URL(request.url).origin
+  return normalizeSiteUrl(
+    process.env.NEXT_PUBLIC_SITE_URL,
+    request.headers.get("origin") || new URL(request.url).origin,
   );
 }
 

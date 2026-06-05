@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
 import { DeckGenerationError, generateDeck } from "@/lib/llm";
+import { parseLocale, type Locale } from "@/lib/locales";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { assertQuota, consumeQuota, FREE_MONTHLY_QUOTA, QuotaError } from "@/lib/quota";
 
 // Anthropic SDK 需要 Node 运行时(非 Edge)。
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const OUTPUT_LANGUAGES: Record<Locale, string> = {
+  en: "English",
+  zh: "Simplified Chinese",
+  ja: "Japanese",
+  ko: "Korean",
+};
 
 export async function POST(request: Request) {
   // 1) 认证:必须登录。
@@ -27,10 +35,11 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
-  const { content, deckType, tone } = (body ?? {}) as {
+  const { content, deckType, tone, locale } = (body ?? {}) as {
     content?: unknown;
     deckType?: unknown;
     tone?: unknown;
+    locale?: unknown;
   };
   if (typeof content !== "string" || content.trim().length < 20) {
     return NextResponse.json(
@@ -62,6 +71,8 @@ export async function POST(request: Request) {
       content,
       deckType: typeof deckType === "string" ? deckType : undefined,
       tone: typeof tone === "string" ? tone : undefined,
+      outputLanguage:
+        OUTPUT_LANGUAGES[parseLocale(typeof locale === "string" ? locale : undefined)],
     });
   } catch (error) {
     if (error instanceof DeckGenerationError) {

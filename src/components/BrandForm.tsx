@@ -7,12 +7,19 @@ import {
   sanitizeHexColor,
   type BrandSettings,
 } from "@/lib/brand";
+import type { BrandLabels } from "@/lib/i18n";
 
 type Status = "idle" | "saving" | "saved" | "error";
 
 // 品牌设置表单 + 实时预览。配色用原生取色器 + 可手输 hex;Logo 用公网 URL。
 // 预览区通过覆盖 --color-accent 让示例幻灯片即时反映品牌色(与导出口径一致)。
-export function BrandForm({ initial }: { initial: BrandSettings | null }) {
+export function BrandForm({
+  initial,
+  labels,
+}: {
+  initial: BrandSettings | null;
+  labels: BrandLabels;
+}) {
   const [businessName, setBusinessName] = useState(initial?.businessName ?? "");
   const [primary, setPrimary] = useState(initial?.primaryColor ?? "");
   const [secondary, setSecondary] = useState(initial?.secondaryColor ?? "");
@@ -43,13 +50,13 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
       const data: { error?: string } = await res.json().catch(() => ({}));
       if (!res.ok) {
         setStatus("error");
-        setError(data.error ?? "Could not save your brand settings.");
+        setError(data.error ?? labels.saveError);
         return;
       }
       setStatus("saved");
     } catch {
       setStatus("error");
-      setError("Could not reach the server. Please try again.");
+      setError(labels.serverError);
     }
   }
 
@@ -58,35 +65,35 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
       <form onSubmit={handleSubmit} className="space-y-6">
         <div>
           <label htmlFor="biz" className="block text-sm font-medium text-ink">
-            Business name
+            {labels.businessName}
           </label>
           <input
             id="biz"
             type="text"
             value={businessName}
             onChange={(e) => setBusinessName(e.target.value)}
-            placeholder="e.g. Northbridge Advisory"
+            placeholder={labels.businessPlaceholder}
             maxLength={120}
             className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-ink shadow-sm outline-none placeholder:text-slate-400 focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
           <p className="mt-1.5 text-xs text-slate-400">
-            Appears on title and closing slides, and on exports.
+            {labels.businessHint}
           </p>
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
           <ColorField
             id="primary"
-            label="Primary color"
-            hint="Your accent / brand color"
+            label={labels.primaryColor}
+            hint={labels.primaryHint}
             value={primary}
             fallback={DEFAULT_ACCENT}
             onChange={setPrimary}
           />
           <ColorField
             id="secondary"
-            label="Secondary color"
-            hint="Darker shade (optional)"
+            label={labels.secondaryColor}
+            hint={labels.secondaryHint}
             value={secondary}
             fallback={DEFAULT_ACCENT_STRONG}
             onChange={setSecondary}
@@ -95,7 +102,7 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
 
         <div>
           <label htmlFor="logo" className="block text-sm font-medium text-ink">
-            Logo URL
+            {labels.logoUrl}
           </label>
           <input
             id="logo"
@@ -106,7 +113,7 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
             className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-ink shadow-sm outline-none placeholder:text-slate-400 focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
           <p className="mt-1.5 text-xs text-slate-400">
-            Paste a public PNG or SVG URL (transparent background works best).
+            {labels.logoHint}
           </p>
         </div>
 
@@ -116,11 +123,11 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
             disabled={status === "saving"}
             className="rounded-xl bg-accent px-6 py-2.5 font-medium text-white shadow-sm transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {status === "saving" ? "Saving…" : "Save brand kit"}
+            {status === "saving" ? labels.saving : labels.save}
           </button>
           {status === "saved" && (
             <span className="text-sm text-slate-500" role="status">
-              Saved — new exports will use it.
+              {labels.saved}
             </span>
           )}
         </div>
@@ -137,7 +144,7 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
       {/* 实时预览:示例标题页随品牌色 / Logo 即时变化 */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">
-          Preview
+          {labels.preview}
         </p>
         <div
           style={
@@ -159,22 +166,21 @@ export function BrandForm({ initial }: { initial: BrandSettings | null }) {
             ) : null}
             <span className="block h-1 w-10 rounded-full bg-accent" aria-hidden />
             <h3 className="mt-3 font-serif text-2xl font-semibold tracking-tight text-ink">
-              A clear, client-ready title
+              {labels.previewTitle}
             </h3>
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-600">
-              The subtitle sets up the story for your audience.
+              {labels.previewSubtitle}
             </p>
             <div className="mt-auto flex items-center gap-2 text-xs">
               <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
               <span className="font-medium text-slate-500">
-                {businessName.trim() || "Your business name"}
+                {businessName.trim() || labels.previewBusiness}
               </span>
             </div>
           </div>
         </div>
         <p className="mt-3 text-xs text-slate-400">
-          Applied to the workspace preview, the print/PDF view and your .pptx
-          exports.
+          {labels.previewHint}
         </p>
       </div>
     </div>

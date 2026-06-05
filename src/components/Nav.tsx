@@ -2,15 +2,23 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import type { NavLabels } from "@/lib/i18n";
+import type { Locale } from "@/lib/locales";
 
-const links = [
-  { href: "/app", label: "Workspace" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/login", label: "Sign in" },
-];
-
-export function Nav() {
+export function Nav({
+  locale,
+  labels,
+}: {
+  locale: Locale;
+  labels: NavLabels;
+}) {
   const [open, setOpen] = useState(false);
+  const links = [
+    { href: "/app", label: labels.workspace },
+    { href: "/pricing", label: labels.pricing },
+    { href: "/login", label: labels.signIn },
+  ];
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur print:hidden">
@@ -40,8 +48,9 @@ export function Nav() {
             href="/app/new"
             className="ml-2 rounded-lg bg-accent px-4 py-2 font-medium text-white transition-colors hover:bg-accent-strong"
           >
-            New deck
+            {labels.newDeck}
           </Link>
+          <LanguageSwitcher locale={locale} label={labels.language} />
         </nav>
 
         {/* Mobile hamburger */}
@@ -49,7 +58,7 @@ export function Nav() {
           type="button"
           onClick={() => setOpen(!open)}
           className="flex items-center rounded-lg p-2 text-slate-600 transition-colors hover:bg-surface sm:hidden"
-          aria-label={open ? "Close menu" : "Open menu"}
+          aria-label={open ? labels.closeMenu : labels.openMenu}
           aria-expanded={open}
         >
           {open ? (
@@ -83,8 +92,15 @@ export function Nav() {
               onClick={() => setOpen(false)}
               className="mt-1 rounded-lg bg-accent px-4 py-2.5 text-center text-sm font-medium text-white transition-colors hover:bg-accent-strong"
             >
-              New deck
+              {labels.newDeck}
             </Link>
+            <div className="pt-2">
+              <LanguageSwitcher
+                locale={locale}
+                label={labels.language}
+                onChange={() => setOpen(false)}
+              />
+            </div>
           </div>
         </nav>
       )}

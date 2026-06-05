@@ -2,16 +2,19 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import type { BillingLabels } from "@/lib/i18n";
 
 // 发起 Pro 订阅:未登录先去登录(带回跳),已登录则请求 Checkout 会话并跳转到 Stripe。
 export function UpgradeButton({
   authed,
   className,
   children,
+  labels,
 }: {
   authed: boolean;
   className?: string;
   children?: ReactNode;
+  labels: BillingLabels;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -35,12 +38,12 @@ export function UpgradeButton({
         .json()
         .catch(() => ({}));
       if (!res.ok || !data.url) {
-        setError(data.error ?? "Could not start checkout. Please try again.");
+        setError(data.error ?? labels.checkoutError);
         return;
       }
       window.location.href = data.url;
     } catch {
-      setError("Could not reach the server. Please try again.");
+      setError(labels.serverError);
     } finally {
       setLoading(false);
     }
@@ -49,7 +52,7 @@ export function UpgradeButton({
   return (
     <>
       <button type="button" onClick={start} disabled={loading} className={className}>
-        {loading ? "Redirecting…" : (children ?? "Upgrade to Pro")}
+        {loading ? labels.redirecting : (children ?? labels.upgradeToPro)}
       </button>
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
     </>

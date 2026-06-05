@@ -3,6 +3,9 @@ import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
+import { getCurrentLocale, getDictionary } from "@/lib/i18n";
+import { HTML_LANG } from "@/lib/locales";
+import { siteUrlFromEnv } from "@/lib/site";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -16,71 +19,76 @@ const fraunces = Fraunces({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: "DeckCraft — AI decks built for consultants",
-    template: "%s · DeckCraft",
-  },
-  description:
-    "Turn a report, document or set of notes into a clean, client-ready presentation deck. Export as an editable PowerPoint file or PDF. Built for consultants and analysts.",
-  keywords: [
-    "AI presentation maker",
-    "consultant deck builder",
-    "PowerPoint export",
-    "report to slides",
-    "AI slide generator",
-    "management consulting",
-    "client presentation",
-  ],
-  authors: [{ name: "DeckCraft" }],
-  creator: "DeckCraft",
-  openGraph: {
-    type: "website",
-    locale: "en_US",
-    url: "https://deckcraft.app",
-    siteName: "DeckCraft",
-    title: "DeckCraft — AI decks built for consultants",
-    description:
-      "Turn a report or set of notes into a clean, client-ready presentation deck, then export it as an editable PowerPoint file.",
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "DeckCraft — AI decks built for consultants",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "DeckCraft — AI decks built for consultants",
-    description:
-      "Turn a report into a client-ready deck. Export as editable PPTX or PDF.",
-    images: ["/og-image.png"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  icons: {
-    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
-  },
-};
+const siteUrl = siteUrlFromEnv();
 
-export default function RootLayout({
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getCurrentLocale();
+  const { home } = getDictionary(locale);
+
+  return {
+    metadataBase: new URL(siteUrl),
+    title: {
+      default: home.metaTitle,
+      template: "%s · DeckCraft",
+    },
+    description: home.metaDescription,
+    keywords: [
+      "AI presentation maker",
+      "consultant deck builder",
+      "PowerPoint export",
+      "report to slides",
+      "AI slide generator",
+      "management consulting",
+      "client presentation",
+    ],
+    authors: [{ name: "DeckCraft" }],
+    applicationName: "DeckCraft",
+    creator: "DeckCraft",
+    publisher: "DeckCraft",
+    manifest: "/manifest.json",
+    alternates: {
+      canonical: "/",
+    },
+    openGraph: {
+      type: "website",
+      locale: HTML_LANG[locale].replace("-", "_"),
+      url: "/",
+      siteName: "DeckCraft",
+      title: home.metaTitle,
+      description: home.metaDescription,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: home.metaTitle,
+      description: home.metaDescription,
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+    icons: {
+      icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+    },
+  };
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getCurrentLocale();
+  const dict = getDictionary(locale);
+
   return (
-    <html lang="en" className={`${inter.variable} ${fraunces.variable} h-full`}>
-      <head>
-        <link rel="manifest" href="/manifest.json" />
-      </head>
+    <html
+      lang={HTML_LANG[locale]}
+      className={`${inter.variable} ${fraunces.variable} h-full`}
+    >
       <body className="flex min-h-full flex-col bg-white font-sans text-ink antialiased">
-        <Nav />
+        <Nav locale={locale} labels={dict.nav} />
         <main className="flex-1">{children}</main>
-        <Footer />
+        <Footer labels={dict.footer} />
       </body>
     </html>
   );
